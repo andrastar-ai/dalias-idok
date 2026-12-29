@@ -11,7 +11,7 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 const ORIGINS = { HU: 'Magyar', US: 'Amerikai', UK: 'Brit', EU: 'Európai', WW: 'Egyéb világ' };
 const GENRES = { P: 'Pop', R: 'Rock', A: 'Alternatív', D: 'Dance, diszkó', H: 'Hip-hop, R&B', T: 'Táncdal, oldies', M: 'Film, musical' };
 const HELPS = { skip: ['Másik dalt!', 'Új dalt kapsz a mostani helyett'], info: ['Ki énekli?', 'Megmutatja az előadót és a címet'], dec: ['Melyik évtized?', 'Elárulja az évtizedet'] };
-// ennyiszer kérhet valaki másik dalt egy játékban: 9 dalnál 3, 7-nél 2, a legrövidebbnél 1
+// ennyiszer kérhet valaki másik dalt egy játékban: 10 dalnál 3, 8-nál 2, 6-nál 1 (a régi 9-7-5-ös játékoknál ugyanígy)
 const skips = goal => goal >= 9 ? 3 : goal >= 7 ? 2 : 1;
 const freshHelps = goal => ({ skip: skips(goal), info: 1, dec: 1 });
 const SVC = { apple: 'Apple Music', spotify: 'Spotify' };
@@ -27,7 +27,8 @@ const decName = d => d === 1950 ? "'50-es évek vagy korábbi" : ({ 1960: "'60-a
 // a /gitaros/ oldal ugyanez a játék, másik főszereplővel
 const hero = document.documentElement.dataset.fig === 'gitaros' && typeof gitaros !== 'undefined' ? gitaros : huszar;
 const DEV = store.get('dev') || (d => (store.set('dev', d), d))(rid());
-const prefs = Object.assign({ svc: 'apple', origins: Object.keys(ORIGINS), genres: Object.keys(GENRES), goal: 7, entry: 'decade', names: ['', ''], me: [''] }, store.get('prefs', {}));
+const prefs = Object.assign({ svc: 'apple', origins: Object.keys(ORIGINS), genres: Object.keys(GENRES), goal: 8, entry: 'decade', names: ['', ''], me: [''] }, store.get('prefs', {}));
+if (![6, 8, 10].includes(prefs.goal)) prefs.goal = prefs.goal >= 9 ? 10 : prefs.goal >= 7 ? 8 : 6; // régi 5-7-9-es beállítás
 const savePrefs = () => store.set('prefs', prefs);
 // a nevekhez tartozó figurák (nő vagy férfi, és melyik arc)
 const figs = key => { const f = prefs[key + 'F'] ||= []; prefs[key].forEach((_, i) => { if (!f[i]) f[i] = { sx: i % 2 ? 'm' : 'f', lk: i % LOOKS }; }); f.length = prefs[key].length; return f; };
@@ -228,7 +229,7 @@ function setup() {
   const O = prefs.origins, preset = O.length === 1 && O[0] === 'HU' ? 'hu' : O.length === 4 && !O.includes('HU') ? 'int' : O.length === 5 ? 'all' : '';
   return `${head(ui.online ? 'Több eszközön' : 'Egy kijelzőn', 'home')}<div class="page cols">
   <section><h2>${ui.online ? 'Ki játszik ezen az eszközön?' : 'Kik játszanak?'}</h2>${nameList(ui.online ? 'me' : 'names', ui.online ? 'A neved' : 'Név vagy csapatnév')}
-  <h2>Meddig játszunk?</h2>${seg('goal', { 5: '5 dalig', 7: '7 dalig', 9: '9 dalig' }, prefs.goal)}<p class="note">Mindenki ${skips(prefs.goal)} alkalommal kérhet másik dalt.</p>
+  <h2>Meddig játszunk?</h2>${seg('goal', { 6: '6 dalig', 8: '8 dalig', 10: '10 dalig' }, prefs.goal)}<p class="note">Mindenki ${skips(prefs.goal)} alkalommal kérhet másik dalt.</p>
   <h2>Hogyan lehet beszállni?</h2>${seg('entry', { decade: 'Évtizedtippel', card: 'Ajándéklappal' }, prefs.entry)}
   <p class="note">${prefs.entry === 'decade' ? 'Az első lapodért el kell találnod a dal évtizedét.' : 'Mindenki kap egy induló lapot, így gyorsabban indul a játék.'}</p></section>
   <section><h2>Honnan jöjjenek a dalok?</h2>${seg('preset', { all: 'Vegyesen', hu: 'Csak magyar', int: 'Csak külföldi' }, preset)}${chips('origins', ORIGINS)}
@@ -264,7 +265,7 @@ function timeline(p, live) {
   }
   return `<ol class="tl ${live ? 'live' : ''}">${out.join('')}</ol>`;
 }
-const scores = () => `<div class="scores">${G.players.map((p, i) => `<button data-act="peek" data-i="${i}" data-dev="${G.online ? esc(p.dev) : DEV}" class="${G.phase === 'play' && i === G.turn ? 'cur' : ''} ${G.step === 'reveal' && G.res?.ok && i === G.turn ? 'bump' : ''}" aria-label="${esc(p.name)}: ${p.cards.length} dal a ${G.cfg.goal}-ből">${avatar(p, 34)}<span>${esc(p.name)}<b>${p.cards.length}<small> / ${G.cfg.goal}</small></b></span></button>`).join('')}</div>`;
+const scores = () => `<div class="scores">${G.players.map((p, i) => `<button data-act="peek" data-i="${i}" data-dev="${G.online ? esc(p.dev) : DEV}" class="${G.phase === 'play' && i === G.turn ? 'cur' : ''} ${G.step === 'reveal' && G.res?.ok && i === G.turn ? 'bump' : ''}" aria-label="${esc(p.name)}: ${G.cfg.goal} dalból ${p.cards.length} megvan">${avatar(p, 34)}<span>${esc(p.name)}<b>${p.cards.length}<small> / ${G.cfg.goal}</small></b></span></button>`).join('')}</div>`;
 function player() {
   const d = dj(), a = actor(), iDj = G.online && d && d.dev === DEV && a.dev !== DEV;
   return `<div class="player ${au.paused ? '' : 'on'}" style="--t:0;--ph:-${Math.round(performance.now() % 2200)}ms"><div class="disc">${notes}${vinyl}<svg class="arm" viewBox="0 0 100 200" aria-hidden="true"><circle cx="70" cy="24" r="17" fill="#ffc53a"/><path d="M70 24v92L38 166" fill="none" stroke="#fff1e6" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M44 152l-20 28 12 8 18-28z" fill="#ffc53a"/></svg>
@@ -329,7 +330,7 @@ function end() {
 const RULES = `<h2>Így kell játszani</h2><ol class="rules"><li><b>Szól a zene.</b> A soron lévő játékos meghallgatja a dalt. A lemezre koppintva 30 másodperces részlet indul. A teljes dalt a DJ, vagyis a következő játékos nyitja meg a saját telefonján, hogy a cím titok maradjon.</li>
 <li><b>Beszállás.</b> Az első lapodért találd el, melyik évtizedből való a dal. Ha nem sikerül, a következő körben újra próbálhatod.</li>
 <li><b>Idővonal.</b> Innentől azt mondd meg, hová illik a dal a lapjaid közé: melyiknél régebbi, melyiknél újabb. Az azonos évű lapok sorrendje mindegy.</li>
-<li><b>Segítségek.</b> Egyszer megnézheted az előadót és a címet, és egyszer megtudhatod az évtizedet. Másik dalt a játék hosszától függően kérhetsz: 5 dalos játékban egyszer, 7 dalosban kétszer, 9 dalosban háromszor.</li>
+<li><b>Segítségek.</b> Egyszer megnézheted az előadót és a címet, és egyszer megtudhatod az évtizedet. Másik dalt a játék hosszától függően kérhetsz: 6 dalos játékban egyszer, 8 dalosban kétszer, 10 dalosban háromszor.</li>
 <li><b>Győzelem.</b> Ha valaki összegyűjti a kellő számú dalt, a kört még végigjátsszátok. Ha többen is célba értek, párbaj dönt: az nyer, aki közelebb tippel a pontos évhez.</li>
 <li><b>Zálog.</b> A győztes kiválaszt egy dalt az utolsó helyezett lapjai közül, és azt el kell énekelni.</li></ol><p class="note">Az évszám a dal első megjelenését jelenti. Ha vitatjátok, a „Vitás volt, mégis megadjuk” gombbal felülbírálhatjátok.</p>`;
 
