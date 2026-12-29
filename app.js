@@ -14,7 +14,7 @@ const HELPS = { skip: ['Másik dalt!', 'Új dalt kapsz a mostani helyett'], info
 const SVC = { apple: 'Apple Music', spotify: 'Spotify' };
 const MAXP = 10;
 
-const byId = new Map(SONGS.map(s => [s.i, s]));
+const byId = new Map([...RETIRED, ...SONGS].map(s => [s.i, s]));
 const song = id => byId.get(id) || { i: id, a: 'Ismeretlen', t: 'Ismeretlen dal', y: 0, g: 'P', o: 'HU' };
 const link = (s, svc = prefs.svc) => svc === 'apple' ? `https://music.apple.com/hu/song/${s.i}`
   : s.s ? `https://open.spotify.com/track/${s.s}` : s.r ? `https://open.spotify.com/search/isrc%3A${s.r}` : `https://open.spotify.com/search/${encodeURIComponent(s.a + ' ' + s.t)}`;
@@ -35,7 +35,7 @@ function buildDeck(cfg) {
   return [...shuffle(p.filter(i => !played.has(i))), ...shuffle(p.filter(i => played.has(i)))];
 }
 const need = n => Math.max(2, n) * prefs.goal + 5;
-function markPlayed(id) { const p = store.get('played', []).filter(x => x !== id); p.push(id); store.set('played', p.slice(-400)); }
+function markPlayed(id) { const p = store.get('played', []).filter(x => x !== id); p.push(id); store.set('played', p.slice(-2000)); }
 
 /* ---------- játékmenet ---------- */
 const cur = () => G.players[G.turn];
@@ -64,16 +64,18 @@ function newGame(online, names) {
   };
 }
 function deal() {
-  G.phase = 'play'; G.round = 1; G.discard = []; G.duel = G.winner = G.sing = null; G.deck = buildDeck(G.cfg);
-  G.players.forEach(p => { p.cards = []; p.helps = { skip: 1, info: 1, dec: 1 }; if (G.cfg.entry === 'card') p.cards.push(G.deck.shift()); });
+  G.phase = 'play'; G.round = 1; G.log = []; G.discard = []; G.duel = G.winner = G.sing = null; G.deck = buildDeck(G.cfg);
+  G.players.forEach(p => { p.cards = []; p.helps = { skip: 1, info: 1, dec: 1 }; if (G.cfg.entry === 'card') { p.cards.push(G.deck.shift()); markPlayed(p.cards[0]); } });
   G.turn = G.first = Math.floor(Math.random() * G.players.length);
   draw(); ui.pick = null;
 }
+const note = e => { (G.log ||= []).push({ ...e, s: G.song, r: G.round }); if (G.log.length > 300) G.log.shift(); };
 function place() {
   const p = cur(), s = song(G.song), i = ui.pick; if (i === null || G.step !== 'guess') return;
   let ok;
   if (!p.cards.length) ok = dec(s.y) === i;
   else ok = (i === 0 || song(p.cards[i - 1]).y <= s.y) && (i === p.cards.length || s.y <= song(p.cards[i]).y);
+  note(p.cards.length ? { p: p.id, k: 'i', a: i ? song(p.cards[i - 1]).y : null, b: i < p.cards.length ? song(p.cards[i]).y : null, ok } : { p: p.id, k: 'd', a: i, ok });
   if (ok) p.cards.length ? p.cards.splice(i, 0, s.i) : p.cards.push(s.i); else G.discard.push(s.i);
   G.res = { ok }; G.step = 'reveal'; ui.pick = null; commit(); if (ok) setTimeout(confetti, 650);
 }
@@ -94,6 +96,7 @@ function duelGuess(y) {
   if (d.i >= d.ids.length) {
     const s = song(G.song), diff = id => Math.abs(d.g[id] - s.y), min = Math.min(...d.ids.map(diff));
     d.best = d.ids.filter(id => diff(id) === min); G.step = 'reveal';
+    d.ids.forEach(id => note({ p: id, k: 'y', a: d.g[id], ok: diff(id) === min }));
   }
   commit();
 }
@@ -111,6 +114,8 @@ let healTimer;
 function onState(o) {
   if (!valid(o)) return;
   o.players.forEach((p, i) => { p.name = String(p.name).slice(0, 18); p.c = Number(p.c) || i; });
+  if (!Array.isArray(o.log)) o.log = [];
+  o.log = o.log.filter(l => l && typeof l === 'object').slice(-300);
   if (G && G.online && G.code === o.code) {
     if (o.v < G.v) { clearTimeout(healTimer); healTimer = setTimeout(() => G && Net.state(G), 400 + Math.random() * 1500); return; }
     if (o.v === G.v && o.by <= G.by) return;
@@ -135,7 +140,7 @@ function onReq(r) {
   for (const q of r.players.slice(0, 6)) {
     if (typeof q.id !== 'string' || !String(q.name || '').trim() || G.players.some(p => p.id === q.id) || G.players.length >= MAXP || G.phase === 'duel' || G.phase === 'end') continue;
     const p = { id: q.id.slice(0, 12), name: String(q.name).trim().slice(0, 18), c: Math.max(-1, ...G.players.map(p => p.c)) + 1, dev: String(r.dev), cards: [], helps: { skip: 1, info: 1, dec: 1 } };
-    if (G.phase === 'play' && G.cfg.entry === 'card' && G.deck.length) p.cards.push(G.deck.shift());
+    if (G.phase === 'play' && G.cfg.entry === 'card' && G.deck.length) { p.cards.push(G.deck.shift()); markPlayed(p.cards[0]); }
     G.players.push(p); ch = true;
   }
   if (ch) commit(); else Net.state(G);
@@ -266,8 +271,23 @@ function reveal() {
 }
 // közös kijelzőn mindenki folyamatosan látja a saját, már megszerzett lapjait
 const board = () => `<h2 class="bh">A többiek lapjai</h2><div class="board">${G.players.map((p, i) => i === G.turn ? '' : `<button data-act="peek" data-i="${i}" aria-label="${esc(p.name)} lapjai: ${p.cards.map(c => song(c).y).join(', ') || 'még nincs'}">${avatar(p.c, 34)}<span class="bn">${esc(p.name)}</span><span class="by">${p.cards.map(c => `<b class="d${dec(song(c).y)}">${song(c).y}</b>`).join('') || '<small>Még nincs lapja</small>'}</span></button>`).join('')}</div>`;
+const tipText = l => {
+  const a = Number(l.a), b = Number(l.b), nil = v => v === null || v === undefined;
+  if (l.k === 'd') return decName(a) || '';
+  if (l.k === 'y') return `pontosan ${a}`;
+  return nil(l.a) ? `${b} előtt` : nil(l.b) ? `${a} után` : a === b ? `${a}` : `${a} és ${b} között`;
+};
+const tipList = (rows, who) => rows.length ? `<ol class="tips">${[...rows].reverse().map(l => {
+  const p = G.players.find(q => q.id === l.p), s = song(l.s);
+  return `<li class="${l.ok ? 'hit' : ''}">${who ? avatar(p.c, 34) : ''}<div><p>${who ? `<b>${esc(p.name)}</b> ` : ''}${tipText(l)}</p><p class="ts"><b class="d${dec(s.y)}">${s.y}</b><span>${esc(s.t)}, ${esc(s.a)}</span></p></div><em>${l.k === 'y' ? (l.ok ? 'Legközelebb' : 'Távolabb') : l.v ? 'Megadva' : l.ok ? 'Talált' : 'Mellé'}</em></li>`;
+}).join('')}</ol>` : '<p class="note">Még nincs tipp.</p>';
+const tipsOf = id => (G.log || []).filter(l => G.players.some(p => p.id === l.p) && (!id || l.p === id));
+const logDlg = (id = '') => {
+  const rows = tipsOf(id);
+  show(`<h2>Eddigi tippek</h2><div class="chips"><button data-act="log" data-i="" aria-pressed="${!id}">Mindenki</button>${G.players.map(p => { const t = tipsOf(p.id); return `<button data-act="log" data-i="${esc(p.id)}" aria-pressed="${id === p.id}">${esc(p.name)} <small>${t.filter(l => l.ok).length} / ${t.length}</small></button>`; }).join('')}</div>${tipList(rows, !id)}`, 'log');
+};
 const notMine = a => `<footer class="bar"><p><b>${esc(a.name)}</b> következik.</p><button class="btn line small" data-act="over">Lépek helyette</button></footer>`;
-const topbar = t => `<header class="top game">${scores()}<button class="icon" data-act="menu" aria-label="Menü">${ICON.menu}</button></header><p id="offline" class="offline" hidden>Megszakadt a kapcsolat, újrapróbáljuk…</p>`;
+const topbar = t => `<header class="top game">${scores()}<button class="tipbtn" data-act="log" data-i="" aria-label="Eddigi tippek">${ICON.log}<span>Tippek</span></button><button class="icon" data-act="menu" aria-label="Menü">${ICON.menu}</button></header><p id="offline" class="offline" hidden>Megszakadt a kapcsolat, újrapróbáljuk…</p>`;
 function play() {
   const p = cur(), s = song(G.song), act = canAct(), entry = !p.cards.length, rev = G.step === 'reveal';
   const hints = [G.used.info && `Ezt halljátok: <b>${esc(s.a)}: ${esc(s.t)}</b>`, G.used.dec && `Évtized: <b>${decName(dec(s.y))}</b>`].filter(Boolean);
@@ -294,7 +314,7 @@ function end() {
   return `<div class="end"><div class="poster"><div class="rays"></div>${huszar}</div><div class="intro"><p class="lead">A dalok daliája</p><h1 class="logo">${esc(w?.name)}</h1>
   ${l && l !== w ? `<div class="sing"><h2>${esc(l.name)} énekel!</h2>${G.sing ? `<p>Ezt kérjük, hangosan: <b>${esc(song(G.sing).a)}: ${esc(song(G.sing).t)}</b></p><p><a class="btn small line" href="${link(song(G.sing))}" target="_blank" rel="noopener">Kíséret: ${SVC[prefs.svc]}</a></p>` : l.cards.length ? `<p>${esc(w.name)}, válassz neki egy dalt a saját lapjai közül:</p><div class="chips">${l.cards.map(c => `<button data-act="sing" data-i="${c}">${esc(song(c).t)}</button>`).join('')}</div>` : '<p>Nincs lapja, úgyhogy azt énekel, amit akar.</p>'}</div>` : ''}
   <ol class="rank">${rank.map(p => `<li>${avatar(p.c, 40)}<span>${esc(p.name)}</span><b>${p.cards.length} dal</b></li>`).join('')}</ol>
-  <div class="row"><button class="btn gold" data-act="rematch">Visszavágó</button><button class="btn line" data-act="quit">Főmenü</button></div></div></div>`;
+  <div class="row"><button class="btn gold" data-act="rematch">Visszavágó</button><button class="btn line" data-act="log" data-i="">Eddigi tippek</button><button class="btn line" data-act="quit">Főmenü</button></div></div></div>`;
 }
 const RULES = `<h2>Így kell játszani</h2><ol class="rules"><li><b>Szól a zene.</b> A soron lévő játékos meghallgatja a dalt. A lemezre koppintva 30 másodperces részlet indul. A teljes dalt a DJ, vagyis a következő játékos nyitja meg a saját telefonján, hogy a cím titok maradjon.</li>
 <li><b>Beszállás.</b> Az első lapodért találd el, melyik évtizedből való a dal. Ha nem sikerül, a következő körben újra próbálhatod.</li>
@@ -340,7 +360,7 @@ const newCode = () => [...crypto.getRandomValues(new Uint8Array(6))].map(x => 'A
 const A = {
   home: leave, leave, close: () => dlg.close(), rules: () => show(RULES), menu: menuDlg, full: fullDlg, clip: playClip, clip2: playClip, place, next, duelnext: duelNext, join,
   local() { ui.online = false; go('setup'); }, online() { ui.online = true; go('setup'); }, joinscreen() { ui.code = ''; ui.wait = ''; go('join'); },
-  resume() { G = store.get('game'); if (G.online) net(G.code); go('game'); },
+  resume() { G = store.get('game'); G.players.forEach(p => p.cards.sort((a, b) => song(a).y - song(b).y)); if (G.online) net(G.code); go('game'); },
   quit() { store.set('game', null); leave(); },
   set(d) { if (d.k === 'preset') prefs.origins = d.v === 'hu' ? ['HU'] : d.v === 'int' ? ['US', 'UK', 'EU', 'WW'] : Object.keys(ORIGINS); else prefs[d.k] = d.k === 'goal' ? +d.v : d.v; savePrefs(); render(); if (dlg.open) dlg.dataset.k === 'full' ? fullDlg() : menuDlg(); },
   allgen() { prefs.genres = Object.keys(GENRES); savePrefs(); render(); },
@@ -374,8 +394,9 @@ const A = {
     const p = cur(); if (!p.helps[d.k] || G.step !== 'guess') return; p.helps[d.k] = 0;
     if (d.k === 'skip') { G.discard.push(G.song); draw(); ui.pick = null; } else G.used[d.k] = 1; commit();
   },
-  accept() { const p = cur(); if (G.res.ok) return; G.discard = G.discard.filter(x => x !== G.song); insert(p, G.song); G.res = { ok: true }; commit(); },
-  peek(d) { const p = G.players[+d.i]; show(`<h2>${esc(p.name)}</h2>${p.cards.length ? `<ol class="tl list">${p.cards.map(c => card(c)).join('')}</ol>` : '<p>Még nincs dala.</p>'}`); },
+  accept() { const p = cur(); if (G.res.ok) return; G.discard = G.discard.filter(x => x !== G.song); insert(p, G.song); G.res = { ok: true }; const l = G.log?.at(-1); if (l) { l.ok = true; l.v = 1; } commit(); },
+  log(d) { logDlg(d.i || ''); dlg.scrollTop = 0; },
+  peek(d) { const p = G.players[+d.i]; show(`<h2>${esc(p.name)}</h2>${p.cards.length ? `<ol class="tl list">${p.cards.map(c => card(c)).join('')}</ol>` : '<p>Még nincs dala.</p>'}<h3>Eddigi tippjei</h3>${tipList(tipsOf(p.id), false)}`); },
   yr(d) { ui.year = Math.min(new Date().getFullYear(), Math.max(1930, (ui.year ?? 1990) + +d.v)); $('#yout').textContent = ui.year; $('[data-act=duelgo]').disabled = false; },
   duelgo() { if (ui.year !== null) duelGuess(ui.year); }, sing(d) { G.sing = +d.i; commit(); },
   rematch() { G.phase = 'lobby'; if (G.online) { G.host = DEV; G.players.forEach(p => p.cards = []); commit(); } else { deal(); commit(); } }
