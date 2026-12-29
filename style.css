@@ -110,7 +110,7 @@ input::placeholder{color:#7b5b66;opacity:1}
 @media(max-width:699px){.bar:has(.helps){flex-direction:column;align-items:stretch;gap:10px}.helps{flex-wrap:nowrap}.helps button{flex:1;padding:4px 6px;font-size:14px}}
 @media(min-width:700px){.player{flex-direction:row;max-width:none;gap:52px;text-align:left}.ptext{justify-items:start;max-width:300px}.reveal{grid-auto-flow:column;align-items:center;gap:34px;text-align:left;justify-items:start}
 .tl:not(.list){display:flex;flex-wrap:wrap;justify-content:center;max-width:none;gap:10px 7px}
-.tl:not(.list) .card{flex-direction:column;justify-content:center;text-align:center;width:106px;height:138px;gap:6px;padding:6px 5px}.tl:not(.list) .card b{font-size:29px}.tl:not(.list) .card i,.tl:not(.list) .card span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}.tl:not(.list) .card i{-webkit-line-clamp:3;font-size:14px}.tl:not(.list) .card{font-size:13px}.disc{width:min(30vw,236px)}
+.tl:not(.list) .card{flex-direction:column;justify-content:center;text-align:center;width:min-content;min-width:106px;height:138px;gap:6px;padding:6px 5px}.tl:not(.list) .card b{font-size:29px}.tl:not(.list) .card i,.tl:not(.list) .card span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:4;overflow:hidden}.tl:not(.list) .card i{-webkit-line-clamp:3;font-size:14px}.tl:not(.list) .card{font-size:13px}.disc{width:min(30vw,236px)}
 .slot button{width:58px;padding:2px;height:138px;font-size:14px;line-height:1.25}.decs{grid-template-columns:repeat(4,1fr);max-width:860px}}
 
 /* vége, ablakok */
