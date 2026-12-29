@@ -264,6 +264,8 @@ function reveal() {
   <p><button class="text" id="clip2" data-act="clip2">${au.paused ? 'Szóljon még!' : 'Zene leállítása'}</button> <a class="text" href="${link(s)}" target="_blank" rel="noopener">Megnyitom: ${SVC[prefs.svc]}</a></p>
   ${G.phase === 'play' && !ok && cur().cards.length && canAct() ? '<p><button class="text dim" data-act="accept">Vitás volt, mégis megadjuk</button></p>' : ''}</div></div>`;
 }
+// közös kijelzőn mindenki folyamatosan látja a saját, már megszerzett lapjait
+const board = () => `<h2 class="bh">A többiek lapjai</h2><div class="board">${G.players.map((p, i) => i === G.turn ? '' : `<button data-act="peek" data-i="${i}" aria-label="${esc(p.name)} lapjai: ${p.cards.map(c => song(c).y).join(', ') || 'még nincs'}">${avatar(p.c, 34)}<span class="bn">${esc(p.name)}</span><span class="by">${p.cards.map(c => `<b class="d${dec(song(c).y)}">${song(c).y}</b>`).join('') || '<small>Még nincs lapja</small>'}</span></button>`).join('')}</div>`;
 const notMine = a => `<footer class="bar"><p><b>${esc(a.name)}</b> következik.</p><button class="btn line small" data-act="over">Lépek helyette</button></footer>`;
 const topbar = t => `<header class="top game">${scores()}<button class="icon" data-act="menu" aria-label="Menü">${ICON.menu}</button></header><p id="offline" class="offline" hidden>Megszakadt a kapcsolat, újrapróbáljuk…</p>`;
 function play() {
@@ -271,11 +273,11 @@ function play() {
   const hints = [G.used.info && `Ezt halljátok: <b>${esc(s.a)}: ${esc(s.t)}</b>`, G.used.dec && `Évtized: <b>${decName(dec(s.y))}</b>`].filter(Boolean);
   const decs = [...new Set(pool(G.cfg.origins, G.cfg.genres).map(x => dec(x.y)))].sort();
   const others = G.online && p.dev !== DEV ? G.players.filter(q => q.dev === DEV) : [];
-  return `${topbar()}<div class="page play"><section class="stage"><h1 class="turn">${avatar(p.c, 56)}<span>${rev ? esc(p.name) : G.online && p.dev === DEV && G.players.filter(q => q.dev === DEV).length === 1 ? 'Te jössz!' : `${esc(p.name)}${G.online && p.dev !== DEV ? ' tippel' : ', te jössz!'}`}</span></h1>
+  return `${topbar()}<div class="page play ${G.online ? '' : 'shared'}"><section class="stage"><h1 class="turn">${avatar(p.c, 56)}<span>${rev ? esc(p.name) : G.online && p.dev === DEV && G.players.filter(q => q.dev === DEV).length === 1 ? 'Te jössz!' : `${esc(p.name)}${G.online && p.dev !== DEV ? ' tippel' : ', te jössz!'}`}</span></h1>
   ${rev ? reveal() : player()}${hints.length && !rev ? `<p class="hint">${hints.join('<br>')}</p>` : ''}</section>
   <section class="table"><h2>${rev ? `${esc(p.name)} idővonala` : entry ? 'Melyik évtizedből szól?' : act ? 'Hová illik ez a dal?' : `${esc(p.name)} idővonala`}</h2>
   ${entry && !rev ? `<div class="decs">${decs.map(d => `<button class="d${d}" data-act="pick" data-i="${d}" aria-pressed="${ui.pick === d}" ${act ? '' : 'disabled'}>${d === 1950 ? "'50-es évek <small>vagy korábbi</small>" : decName(d)}</button>`).join('')}</div>` : p.cards.length ? timeline(p, act && !rev) : '<p class="note">Még üres. A következő körben újra próbálkozhat.</p>'}
-  ${others.map(q => `<h2>${others.length > 1 ? esc(q.name) + ' idővonala' : 'A te idővonalad'}</h2>${q.cards.length ? timeline(q) : '<p class="note">Még üres.</p>'}`).join('')}</section></div>
+  ${others.map(q => `<h2>${others.length > 1 ? esc(q.name) + ' idővonala' : 'A te idővonalad'}</h2>${q.cards.length ? timeline(q) : '<p class="note">Még üres.</p>'}`).join('')}${G.online ? '' : board()}</section></div>
   ${rev ? `<footer class="bar"><p>${G.players.length > 1 ? `Jön: <b>${esc(G.players[(G.turn + 1) % G.players.length].name)}</b>` : ''}</p><button class="btn gold" data-act="next">Tovább</button></footer>`
     : act ? `<footer class="bar"><div class="helps">${Object.entries(HELPS).map(([k, [l, t]]) => `<button data-act="help" data-k="${k}" title="${t}" ${p.helps[k] && !(k === 'dec' && entry) ? '' : 'disabled'}>${l}</button>`).join('')}</div><button class="btn gold" data-act="place" ${ui.pick === null ? 'disabled' : ''}>Erre tippelek</button></footer>` : notMine(p)}`;
 }

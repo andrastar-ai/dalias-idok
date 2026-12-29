@@ -133,6 +133,14 @@ details{margin-top:16px}summary{cursor:pointer;min-height:44px;display:flex;alig
 @media(orientation:landscape) and (max-height:480px){.play{grid-template-columns:270px minmax(0,1fr);padding-block:12px;gap:18px;align-items:start}.stage{gap:10px}.turn{font-size:22px;gap:10px}.turn .av{width:36px;height:36px}.player{flex-direction:column;gap:14px}.ptext p{display:none}.disc{width:128px}.flip{width:128px}.sleeve{border-width:5px;padding:4px;font-size:13px}.sleeve b{font-size:36px}.sleeve i{font-size:14px}.reveal{grid-auto-flow:row;justify-items:center;text-align:center;gap:10px}.verdict h2{font-size:28px}.verdict .text{padding:4px 6px}
 .top.game{padding-block:4px}.bar{padding-block:6px}.bar .btn{min-height:46px}.tl:not(.list) .card,.slot button{height:104px}.tl:not(.list) .card b{font-size:25px}.table h2{margin-bottom:8px;font-size:17px}.decs{grid-template-columns:1fr 1fr}.decs button{min-height:50px;font-size:17px}}
 
+/* a többiek lapjai közös kijelzőn */
+.board{display:grid;gap:8px}.table .bh{margin:22px 0 10px}
+.board button{display:grid;align-content:start;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 10px;border:0;border-radius:14px;background:var(--red2);padding:8px 10px;text-align:left}
+.bn{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.by{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:5px}
+.by b{background:var(--c);color:#fff;border:2px solid var(--cream);border-radius:7px;padding:3px 6px;font:400 16px/1.1 Shrikhand,serif}.by small{font-size:14px}
+@media(hover:hover){.board button:hover{background:var(--deep)}}
+@media(min-width:700px){.board{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}.shared .disc{width:min(26vw,196px)}.shared{gap:14px}.shared .table .bh{margin:14px 0 8px}}
+
 /* mozgás */
 .hz-v{animation:spin 14s linear infinite}.hz-h{transform-origin:320px 404px;animation:nod 1.15s ease-in-out infinite alternate}.hz-p{transform-origin:320px 92px;animation:sway 1.15s ease-in-out infinite alternate}
 .hz-l{animation:scratch 2.3s ease-in-out infinite}.hz-r{animation:tap .575s ease-in-out infinite alternate}
