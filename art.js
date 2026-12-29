@@ -1,13 +1,4 @@
 // Rajzok: a huszár-DJ, a lemez, a bajszos figurák.
-const STACHE = [
-  'M0 2C-6-7-18-5-22 2c-3 5-9 5-13 1 2 11 24 14 35 4 11 10 33 7 35-4-4 4-10 4-13-1C18-5 6-7 0 2z',
-  'M0 0C-8-8-20-4-26 6c-1 3 1 5 4 4C-14 6-7 8 0 6c7 2 14 0 22 4 3 1 5-1 4-4C20-4 8-8 0 0z',
-  'M0-1C-7-7-17-6-20 1c-2 5-6 6-10 4 4 7 21 8 30 1 9 7 26 6 30-1-4 2-8 1-10-4C17-6 7-7 0-1z',
-  'M0-2c-9-5-24-3-25 6 0 6 14 8 25 2 11 6 25 4 25-2C24-5 9-7 0-2z',
-  'M0 1C-5-5-15-5-21 0c-5 4-11 1-12-5-5 8 1 16 11 14 9-1 16-2 22-2s13 1 22 2c10 2 16-6 11-14-1 6-7 9-12 5C15-5 5-5 0 1z'
-];
-const avatar = (i, size = 40) => `<svg class="av" width="${size}" height="${size}" viewBox="-40 -40 80 80" aria-hidden="true"><circle r="39" fill="var(--p${i % 10})"/><circle cx="-13" cy="-10" r="5" fill="#fff1e6"/><circle cx="13" cy="-10" r="5" fill="#fff1e6"/><path transform="translate(0 12) scale(.92)" d="${STACHE[i % 5]}" fill="#fff1e6"/></svg>`;
-
 const grooves = (r0, r1, n) => Array.from({ length: n }, (_, i) => `<circle r="${(r0 + (r1 - r0) * i / (n - 1)).toFixed(1)}" fill="none" stroke="#5a3a4c" stroke-width="${i % 4 ? .7 : 1.8}" opacity=".75"/>`).join('');
 
 const vinyl = `<svg class="vinyl" viewBox="-100 -100 200 200" aria-hidden="true"><circle r="99" fill="#1d0a15"/>${grooves(44, 94, 15)}

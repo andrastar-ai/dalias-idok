@@ -11,6 +11,9 @@ const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { cons
 const ORIGINS = { HU: 'Magyar', US: 'Amerikai', UK: 'Brit', EU: 'Európai', WW: 'Egyéb világ' };
 const GENRES = { P: 'Pop', R: 'Rock', A: 'Alternatív', D: 'Dance, diszkó', H: 'Hip-hop, R&B', T: 'Táncdal, oldies', M: 'Film, musical' };
 const HELPS = { skip: ['Másik dalt!', 'Új dalt kapsz a mostani helyett'], info: ['Ki énekli?', 'Megmutatja az előadót és a címet'], dec: ['Melyik évtized?', 'Elárulja az évtizedet'] };
+// ennyiszer kérhet valaki másik dalt egy játékban: 9 dalnál 3, 7-nél 2, a legrövidebbnél 1
+const skips = goal => goal >= 9 ? 3 : goal >= 7 ? 2 : 1;
+const freshHelps = goal => ({ skip: skips(goal), info: 1, dec: 1 });
 const SVC = { apple: 'Apple Music', spotify: 'Spotify' };
 const MAXP = 10;
 
@@ -21,9 +24,15 @@ const link = (s, svc = prefs.svc) => svc === 'apple' ? `https://music.apple.com/
 const dec = y => y < 1960 ? 1950 : Math.floor(y / 10) * 10;
 const decName = d => d === 1950 ? "'50-es évek vagy korábbi" : ({ 1960: "'60-as", 1970: "'70-es", 1980: "'80-as", 1990: "'90-es", 2000: '2000-es', 2010: '2010-es', 2020: '2020-as' }[d]) + ' évek';
 
+// a /gitaros/ oldal ugyanez a játék, másik főszereplővel
+const hero = document.documentElement.dataset.fig === 'gitaros' && typeof gitaros !== 'undefined' ? gitaros : huszar;
 const DEV = store.get('dev') || (d => (store.set('dev', d), d))(rid());
 const prefs = Object.assign({ svc: 'apple', origins: Object.keys(ORIGINS), genres: Object.keys(GENRES), goal: 7, entry: 'decade', names: ['', ''], me: [''] }, store.get('prefs', {}));
 const savePrefs = () => store.set('prefs', prefs);
+// a nevekhez tartozó figurák (nő vagy férfi, és melyik arc)
+const figs = key => { const f = prefs[key + 'F'] ||= []; prefs[key].forEach((_, i) => { if (!f[i]) f[i] = { sx: i % 2 ? 'm' : 'f', lk: i % LOOKS }; }); f.length = prefs[key].length; return f; };
+const people = key => { const f = figs(key); return prefs[key].map((n, i) => ({ name: n.trim(), sx: f[i].sx, lk: f[i].lk })).filter(x => x.name); };
+const cleanFig = p => { p.sx = p.sx === 'f' ? 'f' : 'm'; p.lk = Math.abs(Math.trunc(Number(p.lk ?? p.c) || 0)) % LOOKS; if (p.helps) p.helps.skip = Math.min(3, Math.max(0, Math.trunc(Number(p.helps.skip) || 0))); return p; };
 let G = null;                                   // a közös játékállás
 const ui = { screen: 'home', pick: null, year: null, over: '', code: '', wait: '' };
 const seen = {};                                // eszköz -> mikor jelentkezett utoljára
@@ -60,12 +69,12 @@ function newGame(online, names) {
   G = {
     v: 1, by: DEV, online, host: DEV, code: online ? ui.code : null, phase: 'lobby', round: 1, turn: 0, first: 0, step: 'guess', song: null, deck: [], discard: [], used: {}, res: null, duel: null, winner: null, sing: null,
     cfg: { goal: prefs.goal, entry: prefs.entry, origins: [...prefs.origins], genres: [...prefs.genres] },
-    players: names.map((n, i) => ({ id: rid(6), name: n, c: i, dev: DEV, cards: [], helps: { skip: 1, info: 1, dec: 1 } }))
+    players: names.map((n, i) => ({ id: rid(6), name: n.name ?? n, sx: n.sx ?? (i % 2 ? 'm' : 'f'), lk: n.lk ?? i % LOOKS, c: i, dev: DEV, cards: [], helps: freshHelps(prefs.goal) }))
   };
 }
 function deal() {
   G.phase = 'play'; G.round = 1; G.log = []; G.discard = []; G.duel = G.winner = G.sing = null; G.deck = buildDeck(G.cfg);
-  G.players.forEach(p => { p.cards = []; p.helps = { skip: 1, info: 1, dec: 1 }; if (G.cfg.entry === 'card') { p.cards.push(G.deck.shift()); markPlayed(p.cards[0]); } });
+  G.players.forEach(p => { p.cards = []; p.helps = freshHelps(G.cfg.goal); if (G.cfg.entry === 'card') { p.cards.push(G.deck.shift()); markPlayed(p.cards[0]); } });
   G.turn = G.first = Math.floor(Math.random() * G.players.length);
   draw(); ui.pick = null;
 }
@@ -113,7 +122,7 @@ function valid(o) {
 let healTimer;
 function onState(o) {
   if (!valid(o)) return;
-  o.players.forEach((p, i) => { p.name = String(p.name).slice(0, 18); p.c = Number(p.c) || i; });
+  o.players.forEach((p, i) => { p.name = String(p.name).slice(0, 18); p.c = Number(p.c) || i; cleanFig(p); });
   if (!Array.isArray(o.log)) o.log = [];
   o.log = o.log.filter(l => l && typeof l === 'object').slice(-300);
   if (G && G.online && G.code === o.code) {
@@ -139,7 +148,7 @@ function onReq(r) {
   let ch = false;
   for (const q of r.players.slice(0, 6)) {
     if (typeof q.id !== 'string' || !String(q.name || '').trim() || G.players.some(p => p.id === q.id) || G.players.length >= MAXP || G.phase === 'duel' || G.phase === 'end') continue;
-    const p = { id: q.id.slice(0, 12), name: String(q.name).trim().slice(0, 18), c: Math.max(-1, ...G.players.map(p => p.c)) + 1, dev: String(r.dev), cards: [], helps: { skip: 1, info: 1, dec: 1 } };
+    const p = { id: q.id.slice(0, 12), name: String(q.name).trim().slice(0, 18), ...cleanFig({ sx: q.sx, lk: q.lk }), c: Math.max(-1, ...G.players.map(p => p.c)) + 1, dev: String(r.dev), cards: [], helps: freshHelps(G.cfg.goal) };
     if (G.phase === 'play' && G.cfg.entry === 'card' && G.deck.length) { p.cards.push(G.deck.shift()); markPlayed(p.cards[0]); }
     G.players.push(p); ch = true;
   }
@@ -156,12 +165,12 @@ function dots() {
 }
 let joinTimer;
 function join() {
-  const names = prefs.me.map(n => n.trim()).filter(Boolean);
+  const names = people('me');
   const code = ui.code.toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (code.length !== 6) return toast('A kód 6 karakter.');
   if (!names.length) return toast('Írd be a neved!');
   savePrefs(); ui.code = code; G = null; ui.wait = 'Kapcsolódás…'; render();
-  const players = names.map(name => ({ id: rid(6), name })), t0 = Date.now();
+  const players = names.map(n => ({ id: rid(6), ...n })), t0 = Date.now();
   net(code);
   clearInterval(joinTimer);
   joinTimer = setInterval(() => {
@@ -183,6 +192,7 @@ function syncAudio() {
   const c = $('#clip2'); if (c) c.textContent = au.paused || au.ended ? 'Szóljon még!' : 'Zene leállítása';
   const e = $('.player'); if (!e) return;
   const on = !au.paused && !au.ended; e.classList.toggle('on', on);
+  document.body.classList.toggle('music', on);
   e.style.setProperty('--t', au.dataset.id === String(G?.song) && au.duration ? au.currentTime / au.duration : 0);
   const b = $('#clip'); if (b) { b.innerHTML = on ? ICON.pause : ICON.play; b.setAttribute('aria-label', on ? 'Részlet megállítása' : 'Részlet lejátszása'); }
 }
@@ -196,7 +206,7 @@ const seg = (name, opts, val) => `<div class="seg" role="group">${Object.entries
 
 function home() {
   const s = store.get('game'), resume = s && s.phase !== 'end' && valid(s) && s.players.length;
-  return `<div class="home"><div class="poster"><div class="rays"></div>${huszar}</div>
+  return `<div class="home"><div class="poster"><div class="rays"></div>${hero}</div>
   <div class="intro"><h1 class="logo"><span>Daliás</span> <span>idők</span></h1>
   <p class="lead">Szól a sláger. Te megmondod, mi volt előbb és mi később.</p>
   <div class="stack-btn">
@@ -206,7 +216,7 @@ function home() {
   <button class="btn line" data-act="joinscreen">Van meghívókódom</button></div>
   <button class="text" data-act="rules">Így kell játszani</button></div></div>`;
 }
-const nameList = (key, ph) => `<ul class="names">${prefs[key].map((n, i) => `<li>${avatar(i, 44)}<input id="${key}${i}" data-in="${key}" data-i="${i}" value="${esc(n)}" maxlength="18" placeholder="${i ? ph : ph}" aria-label="${i + 1}. név" autocomplete="off" enterkeyhint="next">${prefs[key].length > (key === 'names' ? 2 : 1) ? `<button class="icon" data-act="delname" data-k="${key}" data-i="${i}" aria-label="Név törlése">${ICON.x}</button>` : ''}</li>`).join('')}</ul>
+const nameList = (key, ph) => `<ul class="names">${prefs[key].map((n, i) => `<li><button class="face" data-act="look" data-k="${key}" data-i="${i}" aria-label="Másik figura">${avatar({ ...figs(key)[i], c: i }, 52)}</button><input id="${key}${i}" data-in="${key}" data-i="${i}" value="${esc(n)}" maxlength="18" placeholder="${i ? ph : ph}" aria-label="${i + 1}. név" autocomplete="off" enterkeyhint="next"><button class="sx" data-act="sex" data-k="${key}" data-i="${i}" aria-label="${figs(key)[i].sx === 'f' ? 'Nő' : 'Férfi'}, koppints a váltáshoz">${figs(key)[i].sx === 'f' ? 'Nő' : 'Férfi'}</button>${prefs[key].length > (key === 'names' ? 2 : 1) ? `<button class="icon" data-act="delname" data-k="${key}" data-i="${i}" aria-label="Név törlése">${ICON.x}</button>` : ''}</li>`).join('')}</ul><p class="note tight">Koppints a figurára, ha másik arcot szeretnél.</p>
   ${prefs[key].length < (key === 'names' ? MAXP : 6) ? `<button class="btn line small" data-act="addname" data-k="${key}">${key === 'names' ? 'Még egy játékos vagy csapat' : 'Még valaki ezen az eszközön'}</button>` : ''}`;
 
 function setup() {
@@ -218,7 +228,7 @@ function setup() {
   const O = prefs.origins, preset = O.length === 1 && O[0] === 'HU' ? 'hu' : O.length === 4 && !O.includes('HU') ? 'int' : O.length === 5 ? 'all' : '';
   return `${head(ui.online ? 'Több eszközön' : 'Egy kijelzőn', 'home')}<div class="page cols">
   <section><h2>${ui.online ? 'Ki játszik ezen az eszközön?' : 'Kik játszanak?'}</h2>${nameList(ui.online ? 'me' : 'names', ui.online ? 'A neved' : 'Név vagy csapatnév')}
-  <h2>Meddig játszunk?</h2>${seg('goal', { 5: '5 dalig', 7: '7 dalig', 9: '9 dalig' }, prefs.goal)}
+  <h2>Meddig játszunk?</h2>${seg('goal', { 5: '5 dalig', 7: '7 dalig', 9: '9 dalig' }, prefs.goal)}<p class="note">Mindenki ${skips(prefs.goal)} alkalommal kérhet másik dalt.</p>
   <h2>Hogyan lehet beszállni?</h2>${seg('entry', { decade: 'Évtizedtippel', card: 'Ajándéklappal' }, prefs.entry)}
   <p class="note">${prefs.entry === 'decade' ? 'Az első lapodért el kell találnod a dal évtizedét.' : 'Mindenki kap egy induló lapot, így gyorsabban indul a játék.'}</p></section>
   <section><h2>Honnan jöjjenek a dalok?</h2>${seg('preset', { all: 'Vegyesen', hu: 'Csak magyar', int: 'Csak külföldi' }, preset)}${chips('origins', ORIGINS)}
@@ -238,7 +248,7 @@ function lobby() {
   const cnt = pool(G.cfg.origins, G.cfg.genres).length;
   return `${head('Gyülekező', 'leave')}<div class="page cols"><section class="invite"><h2>Hívd meg a többieket!</h2>${qr(inviteUrl())}<p class="bigcode" aria-label="Meghívókód">${esc(G.code)}</p>
   <div class="row"><button class="btn small" data-act="share">Meghívó küldése</button><button class="btn line small" data-act="copy">Link másolása</button></div><p class="note">Olvassák be a kódot a telefon kamerájával, vagy nyissák meg a linket.</p></section>
-  <section><h2>Itt vannak</h2><ul class="names here">${G.players.map(p => `<li data-dev="${esc(p.dev)}">${avatar(p.c, 44)}<b>${esc(p.name)}</b>${p.dev === DEV ? '<small>ez az eszköz</small>' : ''}${isHost() && G.players.length > 1 && !(p.dev === DEV && G.players.filter(x => x.dev === DEV).length < 2) ? `<button class="icon" data-act="kick" data-i="${esc(p.id)}" aria-label="${esc(p.name)} eltávolítása">${ICON.x}</button>` : ''}</li>`).join('')}</ul>
+  <section><h2>Itt vannak</h2><ul class="names here">${G.players.map(p => `<li data-dev="${esc(p.dev)}">${avatar(p, 44)}<b>${esc(p.name)}</b>${p.dev === DEV ? '<small>ez az eszköz</small>' : ''}${isHost() && G.players.length > 1 && !(p.dev === DEV && G.players.filter(x => x.dev === DEV).length < 2) ? `<button class="icon" data-act="kick" data-i="${esc(p.id)}" aria-label="${esc(p.name)} eltávolítása">${ICON.x}</button>` : ''}</li>`).join('')}</ul>
   <p class="note">${G.cfg.goal} dalig megy a játék, ${cnt} dal van a pakliban.</p></section></div>
   <footer class="bar">${isHost() ? `<p>${G.players.length < 2 ? 'Legalább ketten kelletek.' : `<b>${G.players.length} játékos</b> készen áll`}</p><button class="btn gold" data-act="startonline" ${G.players.length < 2 ? 'disabled' : ''}>Kezdjük!</button>` : '<p>Várjuk, hogy a házigazda elindítsa a játékot.</p>'}</footer>`;
 }
@@ -254,7 +264,7 @@ function timeline(p, live) {
   }
   return `<ol class="tl ${live ? 'live' : ''}">${out.join('')}</ol>`;
 }
-const scores = () => `<div class="scores">${G.players.map((p, i) => `<button data-act="peek" data-i="${i}" data-dev="${G.online ? esc(p.dev) : DEV}" class="${G.phase === 'play' && i === G.turn ? 'cur' : ''} ${G.step === 'reveal' && G.res?.ok && i === G.turn ? 'bump' : ''}" aria-label="${esc(p.name)}: ${p.cards.length} dal a ${G.cfg.goal}-ből">${avatar(p.c, 34)}<span>${esc(p.name)}<b>${p.cards.length}<small> / ${G.cfg.goal}</small></b></span></button>`).join('')}</div>`;
+const scores = () => `<div class="scores">${G.players.map((p, i) => `<button data-act="peek" data-i="${i}" data-dev="${G.online ? esc(p.dev) : DEV}" class="${G.phase === 'play' && i === G.turn ? 'cur' : ''} ${G.step === 'reveal' && G.res?.ok && i === G.turn ? 'bump' : ''}" aria-label="${esc(p.name)}: ${p.cards.length} dal a ${G.cfg.goal}-ből">${avatar(p, 34)}<span>${esc(p.name)}<b>${p.cards.length}<small> / ${G.cfg.goal}</small></b></span></button>`).join('')}</div>`;
 function player() {
   const d = dj(), a = actor(), iDj = G.online && d && d.dev === DEV && a.dev !== DEV;
   return `<div class="player ${au.paused ? '' : 'on'}" style="--t:0;--ph:-${Math.round(performance.now() % 2200)}ms"><div class="disc">${notes}${vinyl}<svg class="arm" viewBox="0 0 100 200" aria-hidden="true"><circle cx="70" cy="24" r="17" fill="#ffc53a"/><path d="M70 24v92L38 166" fill="none" stroke="#fff1e6" stroke-width="7" stroke-linejoin="round" stroke-linecap="round"/><path d="M44 152l-20 28 12 8 18-28z" fill="#ffc53a"/></svg>
@@ -270,7 +280,7 @@ function reveal() {
   ${G.phase === 'play' && !ok && cur().cards.length && canAct() ? '<p><button class="text dim" data-act="accept">Vitás volt, mégis megadjuk</button></p>' : ''}</div></div>`;
 }
 // közös kijelzőn mindenki folyamatosan látja a saját, már megszerzett lapjait
-const board = () => `<h2 class="bh">A többiek lapjai</h2><div class="board">${G.players.map((p, i) => i === G.turn ? '' : `<button data-act="peek" data-i="${i}" aria-label="${esc(p.name)} lapjai: ${p.cards.map(c => song(c).y).join(', ') || 'még nincs'}">${avatar(p.c, 34)}<span class="bn">${esc(p.name)}</span><span class="by">${p.cards.map(c => `<b class="d${dec(song(c).y)}">${song(c).y}</b>`).join('') || '<small>Még nincs lapja</small>'}</span></button>`).join('')}</div>`;
+const board = () => `<h2 class="bh">A többiek lapjai</h2><div class="board">${G.players.map((p, i) => i === G.turn ? '' : `<button data-act="peek" data-i="${i}" aria-label="${esc(p.name)} lapjai: ${p.cards.map(c => song(c).y).join(', ') || 'még nincs'}">${avatar(p, 34)}<span class="bn">${esc(p.name)}</span><span class="by">${p.cards.map(c => `<b class="d${dec(song(c).y)}">${song(c).y}</b>`).join('') || '<small>Még nincs lapja</small>'}</span></button>`).join('')}</div>`;
 const tipText = l => {
   const a = Number(l.a), b = Number(l.b), nil = v => v === null || v === undefined;
   if (l.k === 'd') return decName(a) || '';
@@ -279,7 +289,7 @@ const tipText = l => {
 };
 const tipList = (rows, who) => rows.length ? `<ol class="tips">${[...rows].reverse().map(l => {
   const p = G.players.find(q => q.id === l.p), s = song(l.s);
-  return `<li class="${l.ok ? 'hit' : ''}">${who ? avatar(p.c, 34) : ''}<div><p>${who ? `<b>${esc(p.name)}</b> ` : ''}${tipText(l)}</p><p class="ts"><b class="d${dec(s.y)}">${s.y}</b><span>${esc(s.t)}, ${esc(s.a)}</span></p></div><em>${l.k === 'y' ? (l.ok ? 'Legközelebb' : 'Távolabb') : l.v ? 'Megadva' : l.ok ? 'Talált' : 'Mellé'}</em></li>`;
+  return `<li class="${l.ok ? 'hit' : ''}">${who ? avatar(p, 34) : ''}<div><p>${who ? `<b>${esc(p.name)}</b> ` : ''}${tipText(l)}</p><p class="ts"><b class="d${dec(s.y)}">${s.y}</b><span>${esc(s.t)}, ${esc(s.a)}</span></p></div><em>${l.k === 'y' ? (l.ok ? 'Legközelebb' : 'Távolabb') : l.v ? 'Megadva' : l.ok ? 'Talált' : 'Mellé'}</em></li>`;
 }).join('')}</ol>` : '<p class="note">Még nincs tipp.</p>';
 const tipsOf = id => (G.log || []).filter(l => G.players.some(p => p.id === l.p) && (!id || l.p === id));
 const logDlg = (id = '') => {
@@ -293,17 +303,17 @@ function play() {
   const hints = [G.used.info && `Ezt halljátok: <b>${esc(s.a)}: ${esc(s.t)}</b>`, G.used.dec && `Évtized: <b>${decName(dec(s.y))}</b>`].filter(Boolean);
   const decs = [...new Set(pool(G.cfg.origins, G.cfg.genres).map(x => dec(x.y)))].sort();
   const others = G.online && p.dev !== DEV ? G.players.filter(q => q.dev === DEV) : [];
-  return `${topbar()}<div class="page play ${G.online ? '' : 'shared'}"><section class="stage"><h1 class="turn">${avatar(p.c, 56)}<span>${rev ? esc(p.name) : G.online && p.dev === DEV && G.players.filter(q => q.dev === DEV).length === 1 ? 'Te jössz!' : `${esc(p.name)}${G.online && p.dev !== DEV ? ' tippel' : ', te jössz!'}`}</span></h1>
+  return `${topbar()}<div class="page play ${G.online ? '' : 'shared'}"><section class="stage"><h1 class="turn">${avatar(p, 72, rev ? (G.res?.ok ? 'ok' : 'jaj') : '')}<span>${rev ? esc(p.name) : G.online && p.dev === DEV && G.players.filter(q => q.dev === DEV).length === 1 ? 'Te jössz!' : `${esc(p.name)}${G.online && p.dev !== DEV ? ' tippel' : ', te jössz!'}`}</span></h1>
   ${rev ? reveal() : player()}${hints.length && !rev ? `<p class="hint">${hints.join('<br>')}</p>` : ''}</section>
   <section class="table"><h2>${rev ? `${esc(p.name)} idővonala` : entry ? 'Melyik évtizedből szól?' : act ? 'Hová illik ez a dal?' : `${esc(p.name)} idővonala`}</h2>
   ${entry && !rev ? `<div class="decs">${decs.map(d => `<button class="d${d}" data-act="pick" data-i="${d}" aria-pressed="${ui.pick === d}" ${act ? '' : 'disabled'}>${d === 1950 ? "'50-es évek <small>vagy korábbi</small>" : decName(d)}</button>`).join('')}</div>` : p.cards.length ? timeline(p, act && !rev) : '<p class="note">Még üres. A következő körben újra próbálkozhat.</p>'}
   ${others.map(q => `<h2>${others.length > 1 ? esc(q.name) + ' idővonala' : 'A te idővonalad'}</h2>${q.cards.length ? timeline(q) : '<p class="note">Még üres.</p>'}`).join('')}${G.online ? '' : board()}</section></div>
   ${rev ? `<footer class="bar"><p>${G.players.length > 1 ? `Jön: <b>${esc(G.players[(G.turn + 1) % G.players.length].name)}</b>` : ''}</p><button class="btn gold" data-act="next">Tovább</button></footer>`
-    : act ? `<footer class="bar"><div class="helps">${Object.entries(HELPS).map(([k, [l, t]]) => `<button data-act="help" data-k="${k}" title="${t}" ${p.helps[k] && !(k === 'dec' && entry) ? '' : 'disabled'}>${l}</button>`).join('')}</div><button class="btn gold" data-act="place" ${ui.pick === null ? 'disabled' : ''}>Erre tippelek</button></footer>` : notMine(p)}`;
+    : act ? `<footer class="bar"><div class="helps">${Object.entries(HELPS).map(([k, [l, t]]) => `<button data-act="help" data-k="${k}" title="${t}" ${p.helps[k] && !(k === 'dec' && entry) ? '' : 'disabled'}>${l}${k === 'skip' ? ` <b class="cnt" aria-label="még ${p.helps.skip} maradt">${p.helps.skip}</b>` : ''}</button>`).join('')}</div><button class="btn gold" data-act="place" ${ui.pick === null ? 'disabled' : ''}>Erre tippelek</button></footer>` : notMine(p)}`;
 }
 function duel() {
   const d = G.duel, rev = G.step === 'reveal', a = actor(), s = song(G.song), nm = id => esc(G.players.find(p => p.id === id)?.name);
-  return `${topbar()}<div class="page play"><section class="stage"><h1 class="turn"><span>Párbaj!</span></h1>${rev ? reveal() : player()}</section>
+  return `${topbar()}<div class="page play"><section class="stage"><h1 class="turn">${rev ? '' : avatar(a, 72)}<span>Párbaj!</span></h1>${rev ? reveal() : player()}</section>
   <section class="table">${rev ? `<h2>${d.best.length > 1 ? 'Holtverseny, jön még egy dal!' : `${nm(d.best[0])} tippelt a legközelebb!`}</h2><ul class="guesses">${d.ids.map(id => `<li class="${d.best.includes(id) ? 'win' : ''}"><span>${nm(id)}</span><b>${Number(d.g[id])}</b><small>${Math.abs(d.g[id] - s.y) || 'pontos!'}${Math.abs(d.g[id] - s.y) ? ' év eltérés' : ''}</small></li>`).join('')}</ul>`
     : `<h2>${esc(a.name)}, melyik évben jelent meg?</h2><p class="note">Többen is összegyűjtötték a dalokat. Az nyer, aki közelebb jár a pontos évhez. ${d.ids.length > 1 ? 'A többiek most ne nézzenek ide!' : ''}</p>
     ${canAct() ? `<div class="year"><button data-act="yr" data-v="-10" aria-label="10 évvel korábban">−10</button><button data-act="yr" data-v="-1" aria-label="1 évvel korábban">−1</button><output id="yout">${ui.year ?? 1990}</output><button data-act="yr" data-v="1" aria-label="1 évvel később">+1</button><button data-act="yr" data-v="10" aria-label="10 évvel később">+10</button></div>` : ''}`}</section></div>
@@ -311,15 +321,15 @@ function duel() {
 }
 function end() {
   const w = G.players.find(p => p.id === G.winner), rank = [...G.players].sort((a, b) => (b === w) - (a === w) || b.cards.length - a.cards.length), l = rank.at(-1);
-  return `<div class="end"><div class="poster"><div class="rays"></div>${huszar}</div><div class="intro"><p class="lead">A dalok daliája</p><h1 class="logo">${esc(w?.name)}</h1>
+  return `<div class="end"><div class="poster"><div class="rays"></div>${hero}</div><div class="intro"><p class="lead">A dalok daliája</p><h1 class="logo">${esc(w?.name)}</h1>
   ${l && l !== w ? `<div class="sing"><h2>${esc(l.name)} énekel!</h2>${G.sing ? `<p>Ezt kérjük, hangosan: <b>${esc(song(G.sing).a)}: ${esc(song(G.sing).t)}</b></p><p><a class="btn small line" href="${link(song(G.sing))}" target="_blank" rel="noopener">Kíséret: ${SVC[prefs.svc]}</a></p>` : l.cards.length ? `<p>${esc(w.name)}, válassz neki egy dalt a saját lapjai közül:</p><div class="chips">${l.cards.map(c => `<button data-act="sing" data-i="${c}">${esc(song(c).t)}</button>`).join('')}</div>` : '<p>Nincs lapja, úgyhogy azt énekel, amit akar.</p>'}</div>` : ''}
-  <ol class="rank">${rank.map(p => `<li>${avatar(p.c, 40)}<span>${esc(p.name)}</span><b>${p.cards.length} dal</b></li>`).join('')}</ol>
+  <ol class="rank">${rank.map(p => `<li>${avatar(p, 46, p === w ? 'ok' : '')}<span>${esc(p.name)}</span><b>${p.cards.length} dal</b></li>`).join('')}</ol>
   <div class="row"><button class="btn gold" data-act="rematch">Visszavágó</button><button class="btn line" data-act="log" data-i="">Eddigi tippek</button><button class="btn line" data-act="quit">Főmenü</button></div></div></div>`;
 }
 const RULES = `<h2>Így kell játszani</h2><ol class="rules"><li><b>Szól a zene.</b> A soron lévő játékos meghallgatja a dalt. A lemezre koppintva 30 másodperces részlet indul. A teljes dalt a DJ, vagyis a következő játékos nyitja meg a saját telefonján, hogy a cím titok maradjon.</li>
 <li><b>Beszállás.</b> Az első lapodért találd el, melyik évtizedből való a dal. Ha nem sikerül, a következő körben újra próbálhatod.</li>
 <li><b>Idővonal.</b> Innentől azt mondd meg, hová illik a dal a lapjaid közé: melyiknél régebbi, melyiknél újabb. Az azonos évű lapok sorrendje mindegy.</li>
-<li><b>Segítségek.</b> Mindenkinek három van, és mindegyik egyszer használható: másik dalt kérsz, megnézed az előadót és a címet, vagy megtudod az évtizedet.</li>
+<li><b>Segítségek.</b> Egyszer megnézheted az előadót és a címet, és egyszer megtudhatod az évtizedet. Másik dalt a játék hosszától függően kérhetsz: 5 dalos játékban egyszer, 7 dalosban kétszer, 9 dalosban háromszor.</li>
 <li><b>Győzelem.</b> Ha valaki összegyűjti a kellő számú dalt, a kört még végigjátsszátok. Ha többen is célba értek, párbaj dönt: az nyer, aki közelebb tippel a pontos évhez.</li>
 <li><b>Zálog.</b> A győztes kiválaszt egy dalt az utolsó helyezett lapjai közül, és azt el kell énekelni.</li></ol><p class="note">Az évszám a dal első megjelenését jelenti. Ha vitatjátok, a „Vitás volt, mégis megadjuk” gombbal felülbírálhatjátok.</p>`;
 
@@ -340,6 +350,17 @@ function confetti(n) {
   document.body.append(b); setTimeout(() => b.remove(), 3500);
 }
 
+/* ---------- a soron lévő játékos színe ---------- */
+const toneEl = document.createElement('div'); toneEl.id = 'tone'; toneEl.setAttribute('aria-hidden', 'true'); document.body.prepend(toneEl);
+let toneNow = '', toneT;
+function tone() {
+  const p = ui.screen === 'game' && G && (G.phase === 'play' || G.phase === 'duel') ? (G.phase === 'duel' && G.step === 'reveal' ? null : actor()) : null;
+  const t = p ? `var(--t${Math.abs(p.c) % 10})` : ''; if (t === toneNow) return;
+  toneNow = t; clearTimeout(toneT);
+  toneEl.style.background = t || 'var(--red)'; toneEl.classList.remove('go'); void toneEl.offsetWidth; toneEl.classList.add('go');
+  toneT = setTimeout(() => { document.body.style.background = t; toneEl.classList.remove('go'); }, 750);
+}
+
 /* ---------- vezérlés ---------- */
 function render() {
   const f = document.activeElement?.id, y = scrollY, sl = $('.scores')?.scrollLeft;
@@ -351,7 +372,7 @@ function render() {
   if (app.classList.contains('enter') && $('.tl .new')) { const k = key; setTimeout(() => { const n = $('.tl .new'), b = $('.bar'); if (n && render.key === k && n.getBoundingClientRect().bottom > b.getBoundingClientRect().top) n.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 1700); }
   if (f) document.getElementById(f)?.focus({ preventScroll: true });
   if (ui.screen !== 'game' || !G?.song || au.dataset.id !== String(G.song)) au.pause();
-  syncAudio(); dots();
+  syncAudio(); dots(); tone();
 }
 function go(s) { ui.screen = s; if (s === 'game') wake(); if (dlg.open) dlg.close(); render(); }
 function leave() { clearInterval(joinTimer); Net.close(); au.pause(); if (location.hash) history.replaceState(null, '', location.pathname); go('home'); }
@@ -365,10 +386,12 @@ const A = {
   set(d) { if (d.k === 'preset') prefs.origins = d.v === 'hu' ? ['HU'] : d.v === 'int' ? ['US', 'UK', 'EU', 'WW'] : Object.keys(ORIGINS); else prefs[d.k] = d.k === 'goal' ? +d.v : d.v; savePrefs(); render(); if (dlg.open) dlg.dataset.k === 'full' ? fullDlg() : menuDlg(); },
   allgen() { prefs.genres = Object.keys(GENRES); savePrefs(); render(); },
   chip(d) { const all = Object.keys(d.k === 'genres' ? GENRES : ORIGINS), a = prefs[d.k]; let n = a.length === all.length ? [d.v] : a.includes(d.v) ? a.filter(x => x !== d.v) : [...a, d.v]; prefs[d.k] = n.length ? n : all; savePrefs(); render(); },
+  look(d) { const f = figs(d.k)[+d.i]; f.lk = (f.lk + 1) % LOOKS; savePrefs(); render(); document.querySelector(`.face[data-i="${d.i}"] .av`)?.classList.add('hop'); },
+  sex(d) { const f = figs(d.k)[+d.i]; f.sx = f.sx === 'f' ? 'm' : 'f'; savePrefs(); render(); document.querySelector(`.face[data-i="${d.i}"] .av`)?.classList.add('hop'); },
   addname(d) { prefs[d.k].push(''); render(); document.getElementById(d.k + (prefs[d.k].length - 1))?.focus(); },
-  delname(d) { prefs[d.k].splice(+d.i, 1); savePrefs(); render(); },
-  start() { const n = prefs.names.map(x => x.trim()).filter(Boolean); if (n.length < 2) return toast('Írjátok be legalább két játékos nevét!'); if (pool().length < need(n.length)) return toast('Ennyi játékoshoz több dal kell. Válasszatok még műfajt!'); savePrefs(); newGame(false, n); deal(); ui.screen = 'game'; wake(); commit(); },
-  create() { const n = prefs.me.map(x => x.trim()).filter(Boolean); if (!n.length) return toast('Írd be a neved!'); savePrefs(); ui.code = newCode(); newGame(true, n); net(ui.code); ui.screen = 'game'; commit(); },
+  delname(d) { figs(d.k).splice(+d.i, 1); prefs[d.k].splice(+d.i, 1); savePrefs(); render(); },
+  start() { const n = people('names'); if (n.length < 2) return toast('Írjátok be legalább két játékos nevét!'); if (pool().length < need(n.length)) return toast('Ennyi játékoshoz több dal kell. Válasszatok még műfajt!'); savePrefs(); newGame(false, n); deal(); ui.screen = 'game'; wake(); commit(); },
+  create() { const n = people('me'); if (!n.length) return toast('Írd be a neved!'); savePrefs(); ui.code = newCode(); newGame(true, n); net(ui.code); ui.screen = 'game'; commit(); },
   startonline() { if (pool(G.cfg.origins, G.cfg.genres).length < G.players.length * G.cfg.goal + 5) return toast('Ennyi játékoshoz kevés a dal. Nyissatok új szobát több műfajjal!'); deal(); commit(); },
   kick(d) { G.players = G.players.filter(p => p.id !== d.i); commit(); },
   drop(d) {
@@ -391,7 +414,7 @@ const A = {
   },
   over() { ui.over = actor().id + G.song; render(); },
   help(d) {
-    const p = cur(); if (!p.helps[d.k] || G.step !== 'guess') return; p.helps[d.k] = 0;
+    const p = cur(); if (!p.helps[d.k] || G.step !== 'guess') return; p.helps[d.k]--;
     if (d.k === 'skip') { G.discard.push(G.song); draw(); ui.pick = null; } else G.used[d.k] = 1; commit();
   },
   accept() { const p = cur(); if (G.res.ok) return; G.discard = G.discard.filter(x => x !== G.song); insert(p, G.song); G.res = { ok: true }; const l = G.log?.at(-1); if (l) { l.ok = true; l.v = 1; } commit(); },
