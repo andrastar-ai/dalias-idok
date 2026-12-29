@@ -6,7 +6,7 @@ const STACHE = [
   'M0-2c-9-5-24-3-25 6 0 6 14 8 25 2 11 6 25 4 25-2C24-5 9-7 0-2z',
   'M0 1C-5-5-15-5-21 0c-5 4-11 1-12-5-5 8 1 16 11 14 9-1 16-2 22-2s13 1 22 2c10 2 16-6 11-14-1 6-7 9-12 5C15-5 5-5 0 1z'
 ];
-const avatar = (i, size = 40) => `<svg class="av" width="${size}" height="${size}" viewBox="-40 -40 80 80" aria-hidden="true"><circle r="39" fill="var(--p${i % 8})"/><circle cx="-13" cy="-10" r="5" fill="#fff1e6"/><circle cx="13" cy="-10" r="5" fill="#fff1e6"/><path transform="translate(0 12) scale(.92)" d="${STACHE[i % 5]}" fill="#fff1e6"/></svg>`;
+const avatar = (i, size = 40) => `<svg class="av" width="${size}" height="${size}" viewBox="-40 -40 80 80" aria-hidden="true"><circle r="39" fill="var(--p${i % 10})"/><circle cx="-13" cy="-10" r="5" fill="#fff1e6"/><circle cx="13" cy="-10" r="5" fill="#fff1e6"/><path transform="translate(0 12) scale(.92)" d="${STACHE[i % 5]}" fill="#fff1e6"/></svg>`;
 
 const grooves = (r0, r1, n) => Array.from({ length: n }, (_, i) => `<circle r="${(r0 + (r1 - r0) * i / (n - 1)).toFixed(1)}" fill="none" stroke="#5a3a4c" stroke-width="${i % 4 ? .7 : 1.8}" opacity=".75"/>`).join('');
 

@@ -51,6 +51,8 @@ const Net = (() => {
   }
   const online = () => clients.some(m => m.connected);
   function close() { clients.forEach(m => m.end(true)); clients = []; code = null; }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) clients.forEach(m => { if (!m.connected) m.reconnect(); }); });
+  // telefonon a háttérbe került kapcsolat némán meghalhat: visszatéréskor újra csatlakozunk
+  let hid = 0;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) hid = Date.now(); else if (code && Date.now() - hid > 3000) open(code, cb); });
   return { open, close, online, state: s => send('/s', s, true), req: r => send('/r', r, false), wipe: () => send('/s', null, true), get code() { return code; } };
 })();
