@@ -14,12 +14,13 @@ const HELPS = { skip: ['Másik dalt!', 'Új dalt kapsz a mostani helyett'], info
 // ennyiszer kérhet valaki másik dalt egy játékban: 10 dalnál 3, 8-nál 2, 6-nál 1 (a régi 9-7-5-ös játékoknál ugyanígy)
 const skips = goal => goal >= 9 ? 3 : goal >= 7 ? 2 : 1;
 const freshHelps = goal => ({ skip: skips(goal), info: 1, dec: 1 });
-const SVC = { apple: 'Apple Music', spotify: 'Spotify' };
+const SVC = { apple: 'Apple Music', spotify: 'Spotify', youtube: 'YouTube Music' };
 const MAXP = 10;
 
 const byId = new Map([...RETIRED, ...SONGS].map(s => [s.i, s]));
 const song = id => byId.get(id) || { i: id, a: 'Ismeretlen', t: 'Ismeretlen dal', y: 0, g: 'P', o: 'HU' };
 const link = (s, svc = prefs.svc) => svc === 'apple' ? `https://music.apple.com/hu/song/${s.i}`
+  : svc === 'youtube' ? 'https://music.youtube.com/search?q=' + encodeURIComponent(`${s.a} ${s.t}`.slice(0, 90)).replace(/%20/g, '+')
   : s.s ? `https://open.spotify.com/track/${s.s}` : s.r ? `https://open.spotify.com/search/isrc%3A${s.r}` : `https://open.spotify.com/search/${encodeURIComponent(s.a + ' ' + s.t)}`;
 const dec = y => y < 1960 ? 1950 : Math.floor(y / 10) * 10;
 const decName = d => d === 1950 ? "'50-es évek vagy korábbi" : ({ 1960: "'60-as", 1970: "'70-es", 1980: "'80-as", 1990: "'90-es", 2000: '2000-es', 2010: '2010-es', 2020: '2020-as' }[d]) + ' évek';
@@ -29,6 +30,7 @@ const hero = document.documentElement.dataset.fig === 'gitaros' && typeof gitaro
 const DEV = store.get('dev') || (d => (store.set('dev', d), d))(rid());
 const prefs = Object.assign({ svc: 'apple', origins: Object.keys(ORIGINS), genres: Object.keys(GENRES), goal: 8, entry: 'decade', names: ['', ''], me: [''] }, store.get('prefs', {}));
 if (![6, 8, 10].includes(prefs.goal)) prefs.goal = prefs.goal >= 9 ? 10 : prefs.goal >= 7 ? 8 : 6; // régi 5-7-9-es beállítás
+if (!SVC[prefs.svc]) prefs.svc = 'apple';
 const savePrefs = () => store.set('prefs', prefs);
 // a nevekhez tartozó figurák (nő vagy férfi, és melyik arc)
 const figs = key => { const f = prefs[key + 'F'] ||= []; prefs[key].forEach((_, i) => { if (!f[i]) f[i] = { sx: i % 2 ? 'm' : 'f', lk: i % LOOKS }; }); f.length = prefs[key].length; return f; };
@@ -234,7 +236,7 @@ function setup() {
   <p class="note">${prefs.entry === 'decade' ? 'Az első lapodért el kell találnod a dal évtizedét.' : 'Mindenki kap egy induló lapot, így gyorsabban indul a játék.'}</p></section>
   <section><h2>Honnan jöjjenek a dalok?</h2>${seg('preset', { all: 'Vegyesen', hu: 'Csak magyar', int: 'Csak külföldi' }, preset)}${chips('origins', ORIGINS)}
   <h2>Milyen műfaj szóljon?</h2>${chips('genres', GENRES)}
-  <h2>Hol hallgatjátok?</h2>${seg('svc', SVC, prefs.svc)}</section></div>
+  <h2>Hol hallgatjátok?</h2>${seg('svc', SVC, prefs.svc)}<p class="note">A YouTube Music előfizetés nélkül is szól, reklámokkal.</p></section></div>
   <footer class="bar"><p class="${few ? 'warn' : ''}"><b>${count} dal</b> ${few ? `kevés, legalább ${nd} kell. Válassz még!` : 'van a pakliban'}</p><button class="btn gold" data-act="${ui.online ? 'create' : 'start'}" ${few ? 'disabled' : ''}>${ui.online ? 'Szoba nyitása' : 'Kezdjük!'}</button></footer>`;
 }
 // a belépőjegy: ugyanaz a rajz a meghívón és a csatlakozásnál
@@ -245,7 +247,7 @@ function joinView() {
   return `<div class="burst" aria-hidden="true"></div>${head('Csatlakozás', 'home')}<div class="page joinp">
   <section class="ticket one"><div class="tmain">${emblem()}<h2><label for="code">${got ? 'Meghívtak a buliba!' : 'Írd be a meghívókódot!'}</label></h2><div class="codebox">${tiles(ui.code, true)}<input id="code" data-in="code" value="${esc(ui.code)}" maxlength="6" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done"></div><p>${got ? 'Ezzel a kóddal lépsz be.' : 'A házigazda képernyőjén, a jegyen találod.'}</p></div></section>
   <section class="who1 ${prefs.me.length > 1 ? 'more' : ''}"><h2>${prefs.me.length > 1 ? 'Kik játszanak ezen az eszközön?' : 'Ki vagy te?'}</h2>${nameList('me', 'A neved')}
-  <h2>Hol hallgatod a zenét?</h2>${seg('svc', SVC, prefs.svc)}</section></div>
+  <h2>Hol hallgatod a zenét?</h2>${seg('svc', SVC, prefs.svc)}<p class="note">A YouTube Music előfizetés nélkül is szól, reklámokkal.</p></section></div>
   ${ui.wait ? `<div class="waiting">${vinyl}<p id="wait" role="status">${esc(ui.wait)}</p></div>` : ''}
   <footer class="bar"><p></p><button class="btn gold" data-act="join">Beszállok</button></footer>`;
 }
